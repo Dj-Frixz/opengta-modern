@@ -2,6 +2,12 @@
 #include "../exe.h"
 #include "../game/gmath.h"
 #include <string.h>
+#include <stdlib.h>
+
+static bool stable_camera, fixed_wide;
+void camera_set_fixed_wide(bool fixed) { fixed_wide = fixed; }
+
+void camera_set_stable(bool enabled) { stable_camera = enabled; }
 
 static CameraMode modes[CAMERA_MODES];
 
@@ -162,8 +168,16 @@ void camera_compute_view_rect(CameraPlayer *p)
     if (r->bottom < 0) r->bottom = 0;
 }
 
+static int pan_step(int current, int target)
+{
+    int delta = target - current;
+    return current + delta / 16 + (delta > 0) - (delta < 0);
+}
+
 void camera_update(CameraPlayer *p, const CameraWorld *w)
 {
+    enum { MIN_HEIGHT = 0x10 };
+    int last_x = p->cam.target_x, last_y = p->cam.target_y;
     if (w->peds || w->cars) camera_follow(p, w);
     const CameraMode *m = &modes[p->mode];
     Camera *c = &p->cam;
@@ -172,7 +186,7 @@ void camera_update(CameraPlayer *p, const CameraWorld *w)
     int32_t height = m->height - c->speed_height - c->height - c->dbg_height;
     int32_t zoom = c->zoom - c->speed_zoom - c->dbg_zoom;
     if (height > 0x2cc) height = 0x2cc;
-    else if (height < 0x10) height = 0x10;
+    else if (height < MIN_HEIGHT) height = MIN_HEIGHT;
     if (zoom > 500) zoom = 500;
     else if (zoom < 0x3c) zoom = 0x3c;
     /* keep the target on screen: the look-ahead is limited to the visible half-extent minus a margin */
@@ -196,8 +210,53 @@ void camera_update(CameraPlayer *p, const CameraWorld *w)
     v->x = x;
     v->height = height;
     v->zoom = zoom;
-    v->scale = v->w * zoom / 0x140;
+    if (stable_camera) {
+        /* Actual motion between simulation frames includes low speeds at which
+           the physics speed field can round down. Ignore teleports and snaps. */
+        int dx = c->target_x - last_x, dy = c->target_y - last_y;
+        int distance = abs(dx) + abs(dy);
+        int motion = p->target_kind == CAM_TARGET_CAR && distance <= 64 ? distance : 0;
+        int *speed = &c->comfort_speed;
+        *speed += (motion * 256 - *speed) / 8;
+        int amount = (*speed - 256) / 64;
+        if (amount < 0) amount = 0;
+        if (amount > 48) amount = 48;
+        int target = (fixed_wide ? 112 : 160 - amount) * 256;
+        int *lens = &c->comfort_lens, *hold = &c->comfort_hold;
+        if (*lens < 112 * 256 || *lens > 160 * 256) *lens = target;
+        if (amount > 3 && target <= *lens + 256) *hold = 40;
+        if (target > *lens && *hold > 0 && !fixed_wide) { --*hold; target = *lens; }
+        int delta = target - *lens;
+        if (delta) *lens += delta / (delta < 0 ? 18 : 44) + (delta > 0 ? 1 : -1);
+        v->x = c->target_x;
+        v->y = c->target_y;
+        /* Descending trains can reach Z = 300 or higher. Keep every map
+           layer in front of the camera, as the classic projection does. */
+        int32_t follow_height = 300 - (p->target.z >> 16);
+        v->height = follow_height < MIN_HEIGHT ? MIN_HEIGHT : follow_height;
+        v->zoom = (*lens + 128) / 256;
+    }
+    v->scale = v->w * v->zoom / 0x140;
     camera_compute_view_rect(p);
+
+    /* Keep the traffic rectangle independent of the presentation offset. */
+    if (stable_camera && !fixed_wide) {
+        int dx = c->target_x - last_x, dy = c->target_y - last_y;
+        int speed = abs(dx) + abs(dy);
+        int pan_x = 0, pan_y = 0;
+        if (p->target_kind == CAM_TARGET_CAR && speed > 3 && speed <= 64) {
+            int distance = (speed - 3) * 9;
+            if (distance > 150) distance = 150;
+            pan_x = dx * distance * 32 / speed;
+            pan_y = dy * distance * 32 / speed;
+        }
+        c->comfort_pan_x = (int16_t)pan_step(c->comfort_pan_x, pan_x);
+        c->comfort_pan_y = (int16_t)pan_step(c->comfort_pan_y, pan_y);
+        v->x += c->comfort_pan_x / 32;
+        v->y += c->comfort_pan_y / 32;
+    } else {
+        c->comfort_pan_x = c->comfort_pan_y = 0;
+    }
 }
 
 /* Camera_StartTransition 0x43cac0: unless snapping (state 2), the camera eases from where it is to a
@@ -221,6 +280,7 @@ void camera_reset_motion(CameraPlayer *p)
     const CameraMode *m = &modes[p->mode];
     CameraTarget r = target_record(p);
     c->target_x = c->target_y = 0;
+    c->comfort_pan_x = c->comfort_pan_y = 0;
     c->height = c->zoom = 0;
     c->ahead_x = c->ahead_y = 0;
     c->vel_ahead_x = c->vel_ahead_y = 0;
@@ -248,6 +308,9 @@ void camera_snap(CameraPlayer *p, const CameraWorld *w)
    0x502f38 that skips it is taken as clear. */
 void camera_init(CameraPlayer *p, const CameraWorld *w)
 {
+    /* Traffic and pedestrian spawns use the view rectangle. Start the
+       smooth camera with the same lens on a reload as on a fresh launch. */
+    p->cam.comfort_speed = p->cam.comfort_lens = p->cam.comfort_hold = 0;
     camera_snap(p, w);
     p->cam.zoom_bias = -204;
     camera_update(p, w);

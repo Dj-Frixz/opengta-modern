@@ -34,7 +34,8 @@ typedef struct {
     int32_t zoom, height;                         /* +0x18, +0x1c: eased toward mode zoom / target z */
     int32_t ahead_x, ahead_y;                     /* +0x20, +0x24: look-ahead */
     int32_t speed_zoom, speed_height;             /* +0x28, +0x2c: zoom out / rise with speed */
-    int32_t unk30[4];                             /* +0x30..+0x3c (not used here) */
+    int32_t comfort_lens, comfort_hold, comfort_speed;
+    int16_t comfort_pan_x, comfort_pan_y;        /* +0x3c: render look-ahead in 1/32 pixel units */
     int32_t vel_ahead_x, vel_ahead_y;             /* +0x40, +0x44 */
     int32_t vel_speed_height, vel_speed_zoom;     /* +0x48, +0x4c */
     int32_t vel_zoom, vel_height;                 /* +0x50, +0x54 */
@@ -94,3 +95,6 @@ void camera_reset_motion(CameraPlayer *p);                               /* Came
 void camera_start_transition(CameraPlayer *p);                           /* Camera_StartTransition 0x43cac0 */
 void camera_snap(CameraPlayer *p, const CameraWorld *w);                 /* Camera_Snap 0x43c5d0 */
 void camera_init(CameraPlayer *p, const CameraWorld *w);                 /* Camera_InitAll 0x43c710 (one player) */
+
+void camera_set_stable(bool enabled);
+void camera_set_fixed_wide(bool fixed);
