@@ -26,6 +26,7 @@ enum {
     FRONT_HOST = 2,         /* network game, host */
     FRONT_JOIN = 3,         /* network game, joined */
     FRONT_QUIT = 4,         /* the end of the credits */
+    FRONT_RESUME = 5,       /* continue a saved single-player game */
 };
 
 /* Screen ids (0x5101d0) */
@@ -168,6 +169,7 @@ typedef struct {
     int mode;               /* 0x511104: 0 single player, 1 gather (host), 2 join */
     int net;                /* 0x5110fc: 0 single player, 1 network (index of chapter[] / mission[]) */
     bool cd_ok;             /* 0x511108 */
+    bool can_resume;
     bool results_done;      /* 0x511100: the high scores of this game are in */
     int after_cut;          /* 0x5106c8: where the cutscene goes, 0 main, 1 results */
     int start_code;         /* 0x510234 */

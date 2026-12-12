@@ -278,7 +278,8 @@ void front_screen_loading(Front *f, uint32_t in, Surface *s)
 void front_screen_start(Front *f, uint32_t in, Surface *s)
 {
     int net = f->net_active && !f->demo;
-    int items = net * 2 + 2;
+    int resume = f->can_resume && f->cd_ok && !f->demo;
+    int items = net * 2 + 2 + resume;
     if (in & FI_UP) {
         front_sample(f, 7);
         if (--f->menu < 1) f->menu = items;
@@ -293,7 +294,11 @@ void front_screen_start(Front *f, uint32_t in, Surface *s)
     }
     if (in & FI_ENTER) {
         front_sample(f, 2);
-        switch (f->menu) {
+        switch (f->menu - resume) {
+        case 0:
+            f->mode = f->net = 0;
+            f->ret = FRONT_RESUME;
+            break;
         case 1:
             if (!f->cd_ok) break;
             f->mode = 0;
@@ -320,12 +325,13 @@ void front_screen_start(Front *f, uint32_t in, Surface *s)
         }
     }
     front_draw_background(s, 1, 0, f->clock_ms);
-    front_draw_menu_item(s, 1, f->menu, f->tx[T_PLAY]);
-    if (!net) front_draw_menu_item(s, 2, f->menu, f->tx[T_OPTIONS]);
+    if (resume) front_draw_menu_item(s, 1, f->menu, "Continue");
+    front_draw_menu_item(s, 1 + resume, f->menu, f->tx[T_PLAY]);
+    if (!net) front_draw_menu_item(s, 2 + resume, f->menu, f->tx[T_OPTIONS]);
     else {
-        front_draw_menu_item(s, 2, f->menu, f->tx[T_GATHER]);
-        front_draw_menu_item(s, 3, f->menu, f->tx[T_JOIN]);
-        front_draw_menu_item(s, 4, f->menu, f->tx[T_OPTIONS]);
+        front_draw_menu_item(s, 2 + resume, f->menu, f->tx[T_GATHER]);
+        front_draw_menu_item(s, 3 + resume, f->menu, f->tx[T_JOIN]);
+        front_draw_menu_item(s, 4 + resume, f->menu, f->tx[T_OPTIONS]);
     }
     gfx_blit_image(s, 0x14, 0x186, &front_pictures.rstar);
     gfx_blit_image(s, 0x22c, 0x186, &front_pictures.rstarn);

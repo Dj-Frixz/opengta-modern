@@ -783,6 +783,10 @@ FrontStep front_frame(Front *f, const FrontInput *in, Surface *s)
         memmove(f->queue, f->queue + 1, (size_t)--f->nqueue * sizeof *f->queue);
     }
     uint32_t bits = front_map_key(f, ev);
+    if (ev == 0x3f && f->screen == FS_START && f->can_resume && f->cd_ok && !f->demo) {
+        f->menu = 1;
+        bits = FI_ENTER;
+    }
     FrontStep r = {front_step(f, bits, s), 0, 0, 0};
     f->clock_ms += 35;
     if (r.code != FRONT_CONTINUE) {
@@ -790,7 +794,7 @@ FrontStep front_frame(Front *f, const FrontInput *in, Surface *s)
         r.section = front_city(f)->section[*front_mission(f) & 3];
         r.level = front_sel_level(f);
         front_leave(f);
-        if (r.code == FRONT_PLAY) {
+        if (r.code == FRONT_PLAY || r.code == FRONT_RESUME) {
             net_end_game();
             net_init_players();
         } else if (r.code == FRONT_JOIN && f->hooks.mission)
