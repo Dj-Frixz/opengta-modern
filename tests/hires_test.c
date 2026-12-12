@@ -11,6 +11,7 @@
 #include "audio/audio.h"
 #include "exe.h"
 #include "game/car.h"
+#include "game/carinfo.h"
 #include "game/event.h"
 #include "game/game.h"
 #include "game/gmath.h"
@@ -208,11 +209,17 @@ static void run_scenes(void)
 /* ---- mission 1 with hires on and off ---- */
 
 /* The game state that must not depend on the hires pass: every car, ped, object and player record
-   (their pointers lead into static tables: the sprite infos, the car infos, the entity arrays), the RNGs, the mission, the frame counter. */
+   (the sprite infos and entity arrays are static; the car-info allocation can move), the RNGs, the mission, the frame counter. */
 static uint32_t state_hash(void)
 {
     uint32_t h = crc32(g_rng, sizeof g_rng) ^ g_frame * 0x9e3779b9u;
-    h = h * 31 + crc32(g_cars, sizeof g_cars);
+    for (int i = 0; i < CAR_MAX; i++) {
+        const Car *car = &g_cars[i];
+        h = h * 31 + crc32(car, offsetof(Car, info));
+        /* Compare which record the last field references across processes. */
+        uint32_t offset = car->info ? (uint32_t)(car->info - car_info_record(0)) : UINT32_MAX;
+        h = h * 31 + offset;
+    }
     h = h * 31 + crc32(g_peds, sizeof g_peds);
     h = h * 31 + crc32(g_objs, sizeof g_objs);
     h = h * 31 + crc32(g_players, sizeof g_players);

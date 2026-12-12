@@ -169,6 +169,15 @@ static void check_stream(const uint8_t *want, size_t n)
     printf("%s: %zu seeking 64 KB reads in %.1f ms\n", split_file, sizeof at / sizeof *at, (now() - t) * 1e3);
     free(got);
     vfs_close(f);
+
+    /* Reopening a station must seek to its saved position across both cabinets. */
+    f = vfs_open(split_file);
+    if (!check(f != NULL, "can't reopen streamed file")) return;
+    size_t resume = n - sizeof buf;
+    check(vfs_read_at(f, 0, buf, 44) == 44 && !memcmp(buf, want, 44) &&
+          vfs_read_at(f, resume, buf, sizeof buf) == sizeof buf &&
+          !memcmp(buf, want + resume, sizeof buf), "resumed stream differs after reopening");
+    vfs_close(f);
 }
 
 /* ---- the cabinets opened directly (iscab_extract: the whole-file path) ---- */
