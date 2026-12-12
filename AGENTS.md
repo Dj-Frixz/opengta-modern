@@ -172,6 +172,14 @@ smoke-tested in Apple `container` (`debian:trixie-slim`, `apt-get install libaso
 
 ## Releases
 
+For OpenGTA Modern's Windows preview, use a numeric tag matching the CMake
+project version. Build the launcher using [its build instructions](tools/windows-launcher/README.md).
+Attach `OpenGTA-Modern-<version>-Windows-x64.zip` with the launcher, quick start,
+map guide, licenses and matching source. Publish it as a GitHub pre-release
+with notes from [CHANGELOG.md](CHANGELOG.md).
+
+The upstream release job below only publishes in `emdzej/opengta`.
+
 Plain semver tags, **no `v` prefix**: bump `project(OpenGTA VERSION ...)` in `CMakeLists.txt` (the workflow
 refuses a tag that differs), then `git tag 0.1.0 && git push origin 0.1.0` (the release job creates the GitHub
 Release itself). `release.yml` builds `opengta-<version>.wasm`, packages the gasm bundles and smoke-tests each

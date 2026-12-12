@@ -1,6 +1,19 @@
-# OpenGTA
+# OpenGTA Modern
 
 [![Built for gasm](https://gasm.emdzej.pl/badge/built-for-gasm-flat.svg)](https://gasm.emdzej.pl)
+
+OpenGTA Modern is an unofficial fork of [OpenGTA](https://github.com/emdzej/opengta)
+with a Windows x64 preview. It adds widescreen and a smoother driving camera,
+keyboard and mouse controls, Xbox controller support, an in-game city map and
+Navigator, and mission checkpoints. The launcher also offers a Classic mode with
+the original 4:3 framing and camera.
+
+See [START-HERE.txt](START-HERE.txt) for setup, [MAP-CONTROLS.txt](MAP-CONTROLS.txt)
+for the map, and [CHANGELOG.md](CHANGELOG.md) for changes. The Windows bundle
+requires the original game data from your own copy. Earlier OpenGTA City Map
+builds use the same game data and save locations.
+
+## Upstream engine
 
 A from-scratch, portable reimplementation of **Grand Theft Auto** (DMA Design, 1997) in C11, based on the
 Windows version of the game. It runs as `opengta.wasm`, a module for the

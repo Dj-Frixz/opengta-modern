@@ -1,0 +1,70 @@
+OpenGTA Modern for Windows x64
+
+Extract the ZIP and run OpenGTA.exe. Enter opens widescreen with your saved
+settings. On first run this uses Modern controls and Smooth driving. Option
+2 opens Classic with the original camera and 4:3 framing. R continues from
+the manual save if available. A restores the latest mission autosave directly.
+F10 toggles borderless fullscreen.
+
+Pause with Esc, F1 or the Xbox Menu button. In Pause, use the arrows or
+D-pad to navigate, Enter or Xbox A to select, and Esc or Xbox B to go back.
+Choose Settings > Controls > Edit key bindings to remap keyboard controls.
+Select a binding and press the key you want. The layout switches to Custom.
+Choose Mouse sensitivity in Controls and use Left/Right to adjust aiming
+speed in Modern and Custom. The default is 100%.
+Choose Save and exit in Pause to close the game and pick up at that point.
+Choose Restore a save in Pause to load either the manual save or the latest
+mission autosave. The picker shows the chapter for each available save.
+The Windows launcher reopens the game automatically when you restore from Pause.
+On the title screen, choose Continue or press F5. Continue prefers the
+manual save, and uses the latest mission autosave if there is no manual save.
+If a manual save fails to restore, OpenGTA offers the mission
+autosave if one is available, even if it belongs to a different chapter.
+The restore attempts keep both save files intact. For a full-render retry, run
+OpenGTA.exe --param full_checkpoint_replay=1 and select A or R.
+Choose Dialogue and pager in Pause to reread recent messages. Browse with
+Up/Down, the D-pad or the mouse wheel, or click a message in the list.
+
+Settings
+  Audio: adjust effects and music/radio separately with Left/Right.
+  Controls: choose Modern, Classic, or Custom.
+  Camera: Smooth driving, Fixed wide, or Classic.
+  Smooth driving widens gradually and pans toward the car's direction of
+  travel at speed. It eases back toward the player as you slow down.
+  Fixed wide holds one scale.
+  HUD minimap: show nearby streets, routes, markers and paint shops in the
+  bottom left, above any subtitles.
+  Subtitles: Extended holds dialogue on screen longer and is on by default.
+  Select Original for the original timing.
+  Mission autosaves: on by default. The game keeps one checkpoint from a
+  completed job, separately from your manual save. Restore it from Pause
+  or when you run out of lives. Long chapters can still take longer to restore.
+
+Modern keyboard and mouse
+  WASD or arrows move directly on foot, and drive in vehicles.
+  Left click aims and fires on foot. Enter also fires straight ahead.
+  Scroll the mouse wheel in gameplay to cycle weapons.
+  The red crosshair returns with keyboard or mouse use and hides when you
+  use the controller.
+  F enters/exits a vehicle, Space jumps/handbrakes, E sounds the horn.
+  Z and Tab cycle weapons. Custom bindings keep mouse fire.
+
+Classic keyboard
+  Arrow keys steer/turn and move. Enter fires. Ctrl enters/exits a vehicle.
+  Space jumps/handbrakes, X sounds the horn, Z and Tab cycle weapons.
+
+Xbox controller in every keyboard layout
+  Point the left stick to move directly on foot or steer in a car.
+  RT accelerates and LT slows/reverses. Trigger pressure controls force.
+  A jumps/handbrakes, B fires, Y enters/exits, X sounds the horn.
+  LB/RB cycle weapons, View opens the map, Menu pauses.
+  Keyboard, mouse and controller can be used during the same session.
+  In the title menus Xbox A or Menu confirms and Xbox B goes back.
+
+Game data
+  Supply your own copy of Rockstar's 2002 Windows re-release. Put
+  GTAINSTALLER.ZIP beside OpenGTA.exe and allow 1.1 GiB free for extraction.
+  You can also put the installed game's WINO and GTADATA folders, or both
+  installer cabinets, in a game-data folder beside OpenGTA.exe.
+  The launcher also checks OPENGTA_DATA, the previous saved data location,
+  and %LocalAppData%\OpenGTA-CityMap\data.
