@@ -176,7 +176,7 @@ jobs:
           'PASS'
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'emdzej/opengta' && startsWith(github.ref, 'refs/tags/')
     needs: [wasm, gasm-macos, gasm-package, gasm-smoke-linux, gasm-smoke-windows]
     runs-on: ubuntu-latest
     steps:
