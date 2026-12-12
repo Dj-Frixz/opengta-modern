@@ -425,7 +425,7 @@ static void mix_sample(MssSample *s, int32_t *acc, unsigned frames)
         uint32_t n = 0;
         if (st) {
             if (!st->have && !(st->have = stream_frame(st, st->cur))) { s->status = MSS_DONE; return; }
-            voice_frame(s, &v, st->cur, &acc[2 * i], &acc[2 * i + 1]);
+            if (acc) voice_frame(s, &v, st->cur, &acc[2 * i], &acc[2 * i + 1]);
             advance(s, &v, &n);
             for (uint32_t k = 0; k < n; k++)
                 if (!(st->have = stream_frame(st, st->cur))) { s->status = MSS_DONE; return; }
@@ -438,7 +438,7 @@ static void mix_sample(MssSample *s, int32_t *acc, unsigned frames)
             s->pos = 0;
             s->frac = 0x80000000u;
         }
-        voice_frame(s, &v, s->data + (size_t)s->pos * fb, &acc[2 * i], &acc[2 * i + 1]);
+        if (acc) voice_frame(s, &v, s->data + (size_t)s->pos * fb, &acc[2 * i], &acc[2 * i + 1]);
         advance(s, &v, &n);
         s->pos += n;
     }
@@ -462,12 +462,13 @@ void mss_render(float *out, unsigned frames)
     enum { BLOCK = 256 };
     while (frames) {
         unsigned n = frames < BLOCK ? frames : BLOCK;
-        int32_t acc[2 * BLOCK] = {0};
+        int32_t acc[2 * BLOCK];
+        if (out) memset(acc, 0, 2 * n * sizeof *acc);
         for (int i = 0; i < MAX_SAMPLES; i++) {
             MssSample *s = &M.samples[i];
             if (!s->allocated || s->status != MSS_PLAYING || (!M.running && !s->orphan)) continue;
             if (s->stream ? !s->stream->started || s->stream->paused : !s->data) continue;
-            mix_sample(s, acc, n);
+            mix_sample(s, out ? acc : NULL, n);
             if (s->orphan && s->status != MSS_PLAYING) {
                 free(s->owned);
                 *s = (MssSample){0};

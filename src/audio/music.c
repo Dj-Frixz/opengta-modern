@@ -18,6 +18,7 @@
    current station, the volume countdown) as its tracks. */
 #include "snd_internal.h"
 #include "exe.h"
+#include "vfs.h"
 #include <stdio.h>
 
 enum { MEM_BASE = 0x501578, MEM_WORDS = 0x150 };
@@ -71,29 +72,38 @@ static int next_seq(int32_t t) { int c = count() - 1; return c ? (t + 1) % c : 0
    opened keeps the previous track's length (the locals aren't reset), so only a missing Track1 fails. */
 int Music_CatalogTracks(void)
 {
-    int32_t length = 0, type = 0;
-    mem[(0x5015f0 - MEM_BASE) / 4] = (mem[(0x5015f0 - MEM_BASE) / 4] & ~0xff) | 10;
-    for (int i = 0;;) {
-        if (!driver()) return -51;
-        char path[32];
-        track_path(path, sizeof path, i);
-        stream = mss_open_stream(path);
-        if (stream) mss_stream_info(stream, NULL, &type, &length);
-        if (length < 1) {
-            initialised = false;
-            state = 0;
-            mss_close_stream(stream);
-            stream = NULL;
-            return -51;
+    enum { TRACKS = 10 };
+    static unsigned catalog_mount;
+    static int32_t track_lengths[TRACKS];
+    unsigned mount = vfs_mount_id();
+    bool cached = mount && mount == catalog_mount, complete = true;
+    int32_t length = 0;
+    if (!driver()) return -51;
+    mem[(0x5015f0 - MEM_BASE) / 4] = (mem[(0x5015f0 - MEM_BASE) / 4] & ~0xff) | TRACKS;
+    for (int i = 0; i < TRACKS; i++) {
+        if (cached) {
+            length = track_lengths[i];
+        } else {
+            char path[32];
+            track_path(path, sizeof path, i);
+            MssStream *probe = mss_open_stream(path);
+            if (probe) mss_stream_info(probe, NULL, NULL, &length);
+            else complete = false;
+            mss_close_stream(probe);
+            if (length < 1) {
+                initialised = false;
+                state = 0;
+                return -51;
+            }
+            track_lengths[i] = length;
         }
-        mss_close_stream(stream);
-        stream = NULL;
         wr(cat_va(i, 0), 0);
         wr(cat_va(i, 1), length);
         wr(cat_va(i, 2), 0);
-        i = (uint8_t)(i + 1);
-        if (i >= count()) break;
     }
+    /* A chapter reload resets the radio positions, but the WAV headers are
+       identical. Keep their lengths for this mount, especially for cabinets. */
+    catalog_mount = complete ? mount : 0;
     for (int i = count(); i < 99; i++)
         for (int k = 0; k < 3; k++) wr(cat_va(i, k), 0);
     return 0;
@@ -177,9 +187,9 @@ bool Music_Startup(void)
     return true;
 }
 
-/* Music_PlayTrack 0x40c700 ("STREAMPLAY: Track = %d", "Offset Play %d"): starts at volume 0 (the
-   countdown restores it), seeks to pos made even (one byte up, or down at the end) if it is inside
-   the track, loops forever. */
+/* Music_PlayTrack 0x40c700 ("STREAMPLAY: Track = %d", "Offset Play %d").
+   A car station keeps the original tuning delay. Start the on-foot track
+   at the selected volume as soon as the street loads. */
 bool Music_PlayTrack(int n, int32_t pos)
 {
     if (n < 0 || n > 9) n = 0;
@@ -187,7 +197,7 @@ bool Music_PlayTrack(int n, int32_t pos)
     track_path(path, sizeof path, n);
     stream = mss_open_stream(path);
     if (!stream) return false;
-    mss_set_stream_volume(stream, 0);
+    mss_set_stream_volume(stream, station == 10 ? volume : 0);
     mss_start_stream(stream);
     countdown = 25;
     uint32_t len = (uint32_t)rd(radio_va(n, 1));

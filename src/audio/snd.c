@@ -295,7 +295,10 @@ int32_t Snd_DistToPan(int32_t dx) { return (0x3ffffff - dx) >> 20; }            
 static MssSample *loop_ch(int ch) { return ch >= 0 && ch < 10 ? snd.loop[ch] : NULL; }
 void Snd_LoopSetRate(int ch, int32_t rate) { mss_set_sample_playback_rate(loop_ch(ch), rate); }
 void Snd_LoopSetPan(int ch, int32_t pan) { mss_set_sample_pan(loop_ch(ch), pan); }
-void Snd_LoopSetVolume(int ch, int32_t vol) { mss_set_sample_volume(loop_ch(ch), vol); }
+void Snd_LoopSetVolume(int ch, int32_t vol)
+{
+    mss_set_sample_volume(loop_ch(ch), vol * snd.sfx_volume / 127);
+}
 
 void Snd_LoopSetSample(int ch, int n)               /* 0x472800: loops forever */
 {
