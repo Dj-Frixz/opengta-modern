@@ -40,4 +40,4 @@ void hires_frame_begin(const Map *m, const Style *s, const Viewport *vp);
 /* The HUD (whatever changed in the faithful frame since hires_frame_begin) over the hires frame. */
 void hires_frame_end(void);
 /* The hires frame: R, G, B, A bytes, 640n x 480n. */
-const uint32_t *hires_pixels(int *w, int *h);
+uint32_t *hires_pixels(int *w, int *h);

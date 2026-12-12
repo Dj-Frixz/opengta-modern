@@ -66,7 +66,7 @@ void hires_frame_end(void)
     }
 }
 
-const uint32_t *hires_pixels(int *w, int *h)
+uint32_t *hires_pixels(int *w, int *h)
 {
     *w = fw * N;
     *h = fh * N;
