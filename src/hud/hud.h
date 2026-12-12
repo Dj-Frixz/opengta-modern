@@ -22,11 +22,14 @@ void hud_init(void);                          /* HUD_Init 0x483010 */
 void hud_load_fonts(int res);
 void hud_free_fonts(void);                    /* HUD_FreeFonts 0x4832c0 */
 void hud_set_view_size(int w, int h);         /* HUD_SetViewSize 0x486830 (0x785170: the screen width) */
+void hud_get_pager_timing(uint8_t *sub, uint8_t *px);
+void hud_set_pager_timing(uint8_t sub, uint8_t px);
 void hud_set_pager_speed(int speed);          /* HUD_SetPagerSpeed 0x482140: 0..3 (the frontend's 1..3) */
 
 /* ---- per frame ---- */
 void hud_update(void);                        /* HUD_Update 0x485d70 (from Game_Update) */
 void hud_draw(void);                          /* HUD_Draw 0x483390 (from Game_Render) */
+void hud_advance_display(void);               /* advance animated HUD state without drawing pixels */
 /* The port (not in the original): called at the start of every hud_draw, before anything is drawn; the
    hires renderer (src/render/hires) uses it to tell the HUD's pixels from the city's. NULL: nothing. */
 extern void (*hud_pre_draw_hook)(void);
@@ -57,6 +60,10 @@ void hud_show_subtitle(int kind, const char *s);
 void hud_restore_subtitle(void);              /* HUD_RestoreSubtitle 0x482070 */
 const char *hud_get_subtitle_buf(void);       /* HUD_GetSubtitleBuf 0x482090 */
 void hud_skip_subtitle(void);                 /* HUD_SkipSubtitle 0x4820a0 */
+void hud_set_extended_subtitles(bool on);
+int hud_dialogue_count(void);
+bool hud_dialogue_is_pager(int age);
+const char *hud_dialogue_text(int age);       /* age 0 is the latest message */
 /* HUD_Brief 0x4821c0: FXT text number `text` for the player: kind 0 pager, 1/3/4 subtitle 0/2/1 with
    babble, 2 pager countdown (`time` seconds), 5 subtitle 5. */
 void hud_brief(int kind, int text, int time, int player);
@@ -90,3 +97,6 @@ void area_localize_names(void);               /* Area_LocalizeNames 0x44b4a0 */
 int area_get_name(uint8_t x, uint8_t y, char *out);
 int area_sub_direction(uint8_t dx, uint8_t dy, uint8_t w, uint8_t h);   /* Area_SubDirection 0x44b6d0 */
 void area_get_sample(uint8_t x, uint8_t y, uint8_t *area, uint8_t *dir);   /* Area_GetSample 0x44b7b0 */
+bool hud_map_position(int marker, int *x, int *y, int *height);
+
+int hud_bottom_margin(void);

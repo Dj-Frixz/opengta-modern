@@ -120,12 +120,13 @@ static struct {
     int big_timer;             /* 0x77e7b8 */
 
     char sub_text[0x3c0];      /* 0x784868 */
-    const char *sub_wrapped;   /* 0x77ed34 */
+    char sub_wrapped[0x400];   /* cached copy of 0x77ed34's shared wrap buffer */
     int sub_lines;             /* 0x785104 */
     int sub_wrap_w;            /* 0x77e7a8 */
     bool sub_on, sub_timer_on; /* 0x784740, 0x785101 */
     int sub_kind;              /* 0x77e7e8 */
     int sub_timer;             /* 0x77eeb8 */
+    int sub_hold;
     bool sub_saved;            /* 0x785100 */
     int sub_saved_kind;        /* 0x784224 */
     char sub_saved_text[0x3c0];   /* 0x77eec0 */
@@ -316,6 +317,11 @@ void hud_free_fonts(void)
     H.fonts_on = false;
 }
 
+enum { DIALOGUE_HISTORY_SIZE = 12 };
+static int dialogue_ids[DIALOGUE_HISTORY_SIZE], dialogue_count, dialogue_next;
+static bool dialogue_pager[DIALOGUE_HISTORY_SIZE];
+static bool extended_subtitles;
+
 /* HUD_Init 0x483010. Only the popup that would be added next is cleared: the others survive into the
    next level (as in the original). */
 void hud_init(void)
@@ -324,6 +330,7 @@ void hud_init(void)
     H.sub_pending = false;
     memset(H.sub_text, 0, sizeof H.sub_text);
     H.sub_timer_on = H.sub_on = H.sub_saved = false;
+    H.sub_hold = dialogue_count = dialogue_next = 0;
     H.zones_draw = H.zones_any = false;
     H.zone_count = 0;
     for (int i = 0; i < ZONE_SLOTS; i++) H.zone[i].active = 0;
@@ -618,6 +625,16 @@ static bool sub_talk(int kind)    /* kinds 0..2 talk, 3..5 not */
     return kind <= 2;
 }
 
+void hud_set_extended_subtitles(bool on) { extended_subtitles = on; }
+
+static void wrap_subtitle(int icon_width)
+{
+    int width = g_hud_screen_w - icon_width - (text_wide() ? 0 : 2);
+    H.sub_wrap_w = g_hud_screen_w;
+    font_select(hud_fonts.sub);
+    snprintf(H.sub_wrapped, sizeof H.sub_wrapped, "%s", text_word_wrap(H.sub_text, width, &H.sub_lines));
+}
+
 /* HUD_ShowSubtitle 0x481d40. While a subtitle shows, one that isn't a talk subtitle replacing a
    non-talk one (or a talk one replacing a non-talk one) waits as the pending one (the last one wins).
    Talk subtitles are kept for F10. The text is wrapped to the screen width minus the icon; it stays
@@ -640,17 +657,16 @@ void hud_show_subtitle(int kind, const char *s)
         snprintf(H.sub_saved_text, sizeof H.sub_saved_text, "%s", s);
         H.sub_saved_kind = kind;
     }
-    int iw = in ? in->w : 0;
-    int width = text_wide() ? g_hud_screen_w - iw : g_hud_screen_w - iw - 2;
-    H.sub_wrap_w = g_hud_screen_w;
     if (s != H.sub_text) snprintf(H.sub_text, sizeof H.sub_text, "%s", s);
-    font_select(hud_fonts.sub);
-    H.sub_wrapped = text_word_wrap(H.sub_text, width, &H.sub_lines);
+    wrap_subtitle(in ? in->w : 0);
     H.sub_on = true;
     H.sub_timer_on = true;
     H.sub_kind = kind;
     if (g_pager.speed_sub == 0) hud_fatal(-0x4a, 0, 0);   /* integer division by zero in the original */
     H.sub_timer = (4 / g_pager.speed_sub) * ((int)len + 1 + 0x18) / 2;
+    /* The extra reading time only affects drawing. The original timer still
+       governs script-facing subtitle state and lets incoming dialogue take over. */
+    H.sub_hold = 60 + (int)(3 * len / 2);
 }
 
 void hud_restore_subtitle(void)             /* HUD_RestoreSubtitle 0x482070 (F10) */
@@ -661,6 +677,7 @@ const char *hud_get_subtitle_buf(void) { return H.sub_text; }   /* HUD_GetSubtit
 
 void hud_skip_subtitle(void)                /* HUD_SkipSubtitle 0x4820a0 */
 {
+    if (H.sub_hold && sub_talk(H.sub_kind)) H.sub_hold = 0;
     if (!H.sub_timer_on) return;
     if (H.sub_pending && sub_talk(H.sub_pending_kind)) H.sub_pending = false;
     if (sub_talk(H.sub_kind)) H.sub_timer = 1;
@@ -675,25 +692,63 @@ static void draw_subtitle(void)
     if (!in) return;
     font_select(hud_fonts.sub);
     int h = font_height();
-    if (H.sub_wrap_w != g_hud_screen_w) {
-        int width = text_wide() ? g_hud_screen_w - in->w : g_hud_screen_w - in->w - 2;
-        H.sub_wrap_w = g_hud_screen_w;
-        H.sub_wrapped = text_word_wrap(H.sub_text, width, &H.sub_lines);
-    }
+    if (H.sub_wrap_w != g_hud_screen_w) wrap_subtitle(in->w);
     int x = text_wide() ? in->w : in->w + 2;
     int row = g_hud_frame.view_h - (h - 1) * H.sub_lines - 1;
-    if (H.sub_wrapped) hud_draw_text_multiline(&g_hud_frame.s, H.sub_wrapped, hud_fonts.sub, ofs(x, row), 0);
+    hud_draw_text_multiline(&g_hud_frame.s, H.sub_wrapped, hud_fonts.sub, ofs(x, row), 0);
     screen_sprite(0, g_hud_frame.view_h - in->h, in);
+}
+
+int hud_bottom_margin(void)
+{
+    if (g_game.opt.opt502f70 || !(H.sub_on || (extended_subtitles && H.sub_hold)))
+        return 0;
+    const SpriteInfo *icon = hud_sprite(sub_icon(H.sub_kind));
+    if (!icon || !hud_fonts.sub) return 0;
+    int text_height = (hud_fonts.sub->height - 1) * H.sub_lines + 3;
+    return text_height > icon->h ? text_height : icon->h;
+}
+
+static const char *brief_text(int id)
+{
+    char key[16];
+    snprintf(key, sizeof key, "%d", id);
+    return hud_text(key);
+}
+
+int hud_dialogue_count(void) { return dialogue_count; }
+
+const char *hud_dialogue_text(int age)
+{
+    if (age < 0 || age >= dialogue_count) return "";
+    int index = (dialogue_next + DIALOGUE_HISTORY_SIZE - 1 - age) % DIALOGUE_HISTORY_SIZE;
+    return brief_text(dialogue_ids[index]);
+}
+
+bool hud_dialogue_is_pager(int age)
+{
+    return age >= 0 && age < dialogue_count &&
+           dialogue_pager[(dialogue_next + DIALOGUE_HISTORY_SIZE - 1 - age) % DIALOGUE_HISTORY_SIZE];
+}
+
+static void remember_dialogue(int id, bool pager)
+{
+    int previous = (dialogue_next + DIALOGUE_HISTORY_SIZE - 1) % DIALOGUE_HISTORY_SIZE;
+    if (dialogue_count && dialogue_ids[previous] == id && dialogue_pager[previous] == pager) return;
+    dialogue_ids[dialogue_next] = id;
+    dialogue_pager[dialogue_next] = pager;
+    dialogue_next = (dialogue_next + 1) % DIALOGUE_HISTORY_SIZE;
+    if (dialogue_count < DIALOGUE_HISTORY_SIZE) dialogue_count++;
 }
 
 /* HUD_Brief 0x4821c0. The original sprintfs the text with itself as the format (no FXT text a brief
    uses has a '%'). */
 void hud_brief(int kind, int text, int time, int player)
 {
-    char key[16], buf[0x400];
-    snprintf(key, sizeof key, "%d", text);   /* _itoa 0x4a6136, base 10 */
-    snprintf(buf, sizeof buf, "%s", hud_text(key));
     if (player != g_player_local) return;   /* Player_IsLocal 0x461780 */
+    char buf[0x400];
+    snprintf(buf, sizeof buf, "%s", brief_text(text));
+    if (*buf && (kind == 0 || kind == 1 || kind == 3 || kind == 4)) remember_dialogue(text, kind == 0);
     switch (kind) {
     case 0: pager_add_message(buf); return;
     case 1: hud_show_subtitle(0, buf); break;
@@ -724,7 +779,7 @@ void hud_add_score_popup(int32_t x, int32_t y, int32_t z, int value, int player)
 /* HUD_DrawScorePopups 0x481620: the digits of the EXPSCOR font scaled onto screen rectangles
    (Poly_DrawRect) in the player's colour: 4 frames at their size, then growing by 6 pixels a frame
    until past 99. Each grown rectangle starts at i * width but ends at (i + 1) * (width + grow). */
-static void draw_score_popups(void)
+static void draw_score_popups(bool draw)
 {
     const Font *f = hud_fonts.expscor;
     if (!f) return;
@@ -735,6 +790,12 @@ static void draw_score_popups(void)
         int n = p->len;
         if (!n) continue;
         p->age++;
+        int g = p->grow;
+        if (p->age >= 5) {
+            p->grow += 6;
+            if (p->grow > 99) p->len = 0;
+        }
+        if (!draw) continue;
         render_world_to_screen(p->x, p->y, p->z, &p->sx, &p->sy);
         const uint32_t *pc = hud_select_aux(p->colour);
         font_select(f);
@@ -748,7 +809,6 @@ static void draw_score_popups(void)
                                         y0, h - 1 + y0, pc);
             }
         } else {
-            int g = p->grow;
             int x0 = p->sx - ((g + w) * n >> 1), y0 = p->sy - ((g + h) >> 1);
             for (int k = 0; k < n; k++) {
                 poly_draw_rect(k * w + x0, (k + 1) * (g + w) + x0, y0, h + g - 1 + y0, w - 1, h - 1,
@@ -757,8 +817,6 @@ static void draw_score_popups(void)
                     hires_ui_glyph_rect(f, font_glyph_pixels((uint16_t)(p->text[k] - 0x30)), k * w + x0,
                                         (k + 1) * (g + w) + x0, y0, h + g - 1 + y0, pc);
             }
-            p->grow = g + 6;
-            if (g + 6 > 99) p->len = 0;
         }
     }
 }
@@ -1240,6 +1298,7 @@ void hud_update(void)
         }
     }
     if (g_pager.update) pager_update();
+    if (H.sub_hold) H.sub_hold--;
     if (H.sub_timer_on && --H.sub_timer < 1) {
         H.sub_on = false;
         H.sub_timer_on = false;
@@ -1264,15 +1323,17 @@ static void draw_sprite(Sprite *sp)
    prompt, the pause info. Nothing with the option 0x502f70. */
 void (*hud_pre_draw_hook)(void);
 
-void hud_draw(void)
+static void hud_draw_frame(bool draw)
 {
-    if (hud_pre_draw_hook) hud_pre_draw_hook();   /* the port: the hires renderer's HUD layer (not in the original) */
+    if (draw && hud_pre_draw_hook) hud_pre_draw_hook();   /* the port: the hires renderer's HUD layer */
     if (g_game.opt.opt502f70 != 0 || !hud_fonts.res || poly_nrows <= 0) return;
-    g_hud_frame.s = (Surface){ poly_rows[0], render_cam.w, poly_nrows, poly_pitch_px };
-    g_hud_frame.view_w = render_cam.w;
-    g_hud_frame.view_h = render_cam.h;
-    g_hud_frame.res = hud_fonts.res;
-    hud_build_cluts();
+    if (draw) {
+        g_hud_frame.s = (Surface){ poly_rows[0], render_cam.w, poly_nrows, poly_pitch_px };
+        g_hud_frame.view_w = render_cam.w;
+        g_hud_frame.view_h = render_cam.h;
+        g_hud_frame.res = hud_fonts.res;
+        hud_build_cluts();
+    }
     if (H.area_changed) {
         hud_clear_zone_text(2);
         hud_show_zone_text(H.area_text, 2);
@@ -1292,7 +1353,7 @@ void hud_draw(void)
             hud_show_zone_text(b, 5);
         }
     }
-    if (H.zones_draw) draw_zone_texts();
+    if (draw && H.zones_draw) draw_zone_texts();
     player_update_score_digits();
     for (int n = player_first(); n > -1; n = player_next(n)) {
         ScoreRec *r = &H.score[n];
@@ -1323,6 +1384,10 @@ void hud_draw(void)
                 r->state = 0, r->bounce = 0;
             }
         }
+    if (!draw) {
+        draw_score_popups(false);
+        return;
+    }
     for (int n = player_first(); n > -1; n = player_next(n))
         if (H.score[n].shown) draw_score(n);
     bool spr = g_game.opt.draw_sprites != 0;
@@ -1341,8 +1406,8 @@ void hud_draw(void)
     if (H.wanted_vis) draw_wanted();
     if (g_pager.visible) hud_draw_pager(&g_hud_frame.s);
     draw_weapon_info();
-    if (H.sub_on) draw_subtitle();
-    draw_score_popups();
+    if (H.sub_on || (extended_subtitles && H.sub_hold)) draw_subtitle();
+    draw_score_popups(true);
     if (H.menu_on) draw_video_menu();
     if (H.big_on) draw_big_message();
     if (H.quit_on) {
@@ -1355,4 +1420,21 @@ void hud_draw(void)
     }
     const Player *lp = &g_players[g_player_local];
     if (H.pause_on && !lp->local2 && !lp->local1) draw_pause_info();
+}
+
+void hud_draw(void) { hud_draw_frame(true); }
+void hud_advance_display(void) { hud_draw_frame(false); }
+
+/* Only expose targets already visible through the game's HUD. */
+bool hud_map_position(int marker, int *x, int *y, int *height)
+{
+    CameraTarget t;
+    if (marker == 0) t = focus_pos(g_player_local);
+    else if (marker == 1 && H.arrow_on && H.arrow_vis) t = target_pos(&H.arrow);
+    else if (marker == 2 && H.red_on && H.red_vis) t = target_pos(&H.red);
+    else return false;
+    *x = t.x >> 22;
+    *y = t.y >> 22;
+    if (height) *height = t.z >> 16;
+    return (unsigned)*x < 256 && (unsigned)*y < 256;
 }

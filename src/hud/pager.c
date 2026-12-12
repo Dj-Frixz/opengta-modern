@@ -41,13 +41,24 @@ static int pager_pick(void)
 
 static int pager_width(const char *s) { return hud_fonts.pager ? font_string_width(hud_fonts.pager, s) : 0; }
 
+void hud_get_pager_timing(uint8_t *sub, uint8_t *px)
+{
+    *sub = (uint8_t)g_pager.speed_sub;
+    *px = (uint8_t)g_pager.speed_px;
+}
+
+void hud_set_pager_timing(uint8_t sub, uint8_t px)
+{
+    g_pager.speed_sub = sub;
+    g_pager.speed_px = px;
+}
+
 /* HUD_SetPagerSpeed 0x482140 */
 void hud_set_pager_speed(int speed)
 {
     static const uint8_t sub[4] = { 0, 1, 2, 4 }, px[4] = { 1, 1, 2, 3 };
     if (speed < 0 || speed > 3) hud_fatal(-0x4a, 200, speed);
-    g_pager.speed_sub = sub[speed];
-    g_pager.speed_px = px[speed];
+    hud_set_pager_timing(sub[speed], px[speed]);
 }
 
 bool hud_is_pager_busy(void) { return g_pager.visible; }   /* HUD_IsPagerBusy 0x482440 */
@@ -68,9 +79,7 @@ void pager_reset(void)
 
 void pager_hud_init(void)
 {
-    static bool speed_read;
-    if (!speed_read) {   /* the initialised data 0x4b3610 / 0x4b3614 */
-        speed_read = true;
+    if (!g_pager.speed_px) {   /* the initialised data 0x4b3610 / 0x4b3614 */
         g_pager.speed_sub = exe_data(0x4b3610, 4) ? (int)exe_u32(0x4b3610) : 2;
         g_pager.speed_px = exe_data(0x4b3614, 4) ? (int)exe_u32(0x4b3614) : 2;
     }
