@@ -51,7 +51,7 @@ typedef struct {
     int style;                  /* 0x6b3e98 */
     char *text;                 /* 0x6b3e9c (allocated once, 0x37001 bytes) */
     const char *p;              /* 0x6b3ea0 tokeniser position */
-    /* header line */
+    /* Chapter state cleared by mission_load, starting with the header line. */
     int traffic_cars;           /* 0x65617c cars to spawn at start (MisCar_SpawnBatch) */
     int police_on;              /* 0x676600 1: Police_InitForMission */
     int header[6];              /* the six values as read */
@@ -96,7 +96,7 @@ typedef struct {
     int32_t cleanup_objs[MISSION_CLEANUP];      /* 0x655e60 */
     int ncleanup_objs;                          /* 0x656178 */
     int32_t kf_list[MISSION_KF_MAX];            /* 0x5fe010 objects written with persistence digit 2 */
-    int nkf;                                    /* 0x676604 (not reset by Mission_Load) */
+    int nkf;                                    /* 0x676604 */
     /* other state Mission_Load resets (meaning unknown) */
     int32_t park_car[4];        /* 0x5fdfe8 per player: the car PARK is taking in (-1 none) */
     int32_t park_exit_x, park_exit_y;   /* 0x6765f4, 0x6765f8 where PARK lets the driver out (Mission_GetParkExitPos) */

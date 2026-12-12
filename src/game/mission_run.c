@@ -972,6 +972,7 @@ static void step_inline(int op)
     case 0x2d:   /* MISSION_END */
         mission_award_score(c);
         player_add_multiplier((int16_t)m->cur_player, 1);
+        if (game_mission_passed_hook && m->cur_player == g_player_local) game_mission_passed_hook();
         mission_goto_success();
         return;
     case 0x2e:   /* EXPLODE_CAR */

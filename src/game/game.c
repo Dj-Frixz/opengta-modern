@@ -35,6 +35,10 @@
 #include <string.h>
 
 GameState g_game = { 0 };
+void (*game_control_hook)(uint32_t *);
+void (*game_after_frame_hook)(void);
+bool (*game_skip_render_hook)(void);
+void (*game_mission_passed_hook)(void);
 int g_session_players = 1;
 bool g_cheat_ammo_key;
 
@@ -369,6 +373,17 @@ static Sprite *world_embedded(void *ctx, int kind, void *owner)
 }
 
 /* Game_Render 0x430d40: in the debug step mode only every 5th frame is drawn. */
+static void draw_game_world(const SpriteWorld *world, const Player *p)
+{
+    if (game_skip_render_hook && game_skip_render_hook()) {
+        hud_advance_display();
+        return;
+    }
+    if (g_game.opt.draw_sprites) render_queue_visible_entities(world, &p->rect);
+    render_draw_city(g_game.map, g_game.style, &p->vp);
+    hud_draw();
+}
+
 void game_render(void)
 {
     const GameOptions *o = &g_game.opt;
@@ -376,16 +391,12 @@ void game_render(void)
     const Player *p = &g_players[g_player_local];
     if (g_game.step_mode != 0) {
         if (g_game.step_mode == 1 && g_game.step_count-- == 0) {
-            if (o->draw_sprites) render_queue_visible_entities(&w, &p->rect);
-            render_draw_city(g_game.map, g_game.style, &p->vp);
-            hud_draw();
+            draw_game_world(&w, p);
             g_game.step_count = 4;
         }
         return;
     }
-    if (o->draw_sprites) render_queue_visible_entities(&w, &p->rect);
-    render_draw_city(g_game.map, g_game.style, &p->vp);
-    hud_draw();
+    draw_game_world(&w, p);
 }
 
 /* Game_Present 0x430da0 (Gfx_Present 0x414b10: the caller's present callback) */
@@ -558,6 +569,7 @@ int game_run_step(void)
     Timer_SetEnabled(g->speed_limit);                    /* 0x502f34 */
     if (!Timer_WaitTicks(GAME_FRAME_TICKS)) return GAME_STEP_WAIT;   /* 0x47dc80 */
     g->sub = 0;
+    if (game_control_hook) game_control_hook(&g->controls[g_player_local]);
     for (int n = player_first(); n > -1; n = player_next(n)) {
         player_set_viewed(n);
         uint32_t c = g->controls[n];
@@ -577,6 +589,7 @@ int game_run_step(void)
         }
         else if (Audio_Mode() == 2) Snd_UpdateFrontend();
     }
+    if (game_after_frame_hook) game_after_frame_hook();
     if (g->opt.timing) {
         if (++g->frame_time_n == 100) g->frame_time_sum = 0, g->frame_time_n = 0;
     }

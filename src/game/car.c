@@ -1,3 +1,4 @@
+#include "analog.h"
 /* The car module 0x405790-0x40c0c0 (see car.h, docs/cars.md). */
 #include "car.h"
 #include "../exe.h"
@@ -584,15 +585,16 @@ void car_apply_player_controls(Car *c)
     if (c->unk88 != 1 || c->u244 == 1) return;
     c->brake_in = (uint8_t)ctl_by_ped(c->driver, CTL_BRAKE);
     c->handbrake_in = (uint8_t)ctl_by_ped(c->driver, CTL_HANDBRAKE);
-    int8_t gear = (int8_t)ctl_by_ped(c->driver, CTL_GEAR);
-    c->gear = gear;
+    bool local_pad = c->driver >= 0 && c->driver == g_players[g_player_local].ped;
+    float drive = local_pad ? motion.drive / 1000.0f : 0;
+    c->gear = drive > 0 ? 1 : drive < 0 ? -1 : (int8_t)ctl_by_ped(c->driver, CTL_GEAR);
     c->thrust_in = 0;
     if (c->body.x == 0.0f) {
         c->body.x = (float)(int16_t)(c->spr.x >> 16);
         c->body.y = (float)(int16_t)(c->spr.y >> 16);
         c->body.angle = car_heading_to_angle(c->next_heading);
     }
-    if ((int16_t)ctl_by_ped(c->driver, CTL_ACCEL) != 0) {
+    if (drive != 0 || (int16_t)ctl_by_ped(c->driver, CTL_ACCEL) != 0) {
         if (c->gear == -1) {
             if (c->falling == 0) c->thrust_in = (float)((double)c->thrust * (c->vtype == 3 ? -0.15 : -0.5));
         } else if (c->gear == 0) {
@@ -603,14 +605,15 @@ void car_apply_player_controls(Car *c)
             game_fatal(-0x4a, 0x1cd, c->gear);
         }
     }
+    if (drive != 0) c->thrust_in *= drive < 0 ? -drive : drive;
     bool tank = false;
     if (c->model == 0x25) {
         Obj *turret = obj_get(c->horn);
         Ped *drv = ped_get(c->driver);
         if (ctl_by_ped(c->driver, CTL_SPECIAL) != 0 && c->falling == 0) {
-            int s = (int8_t)ctl_by_ped(c->driver, CTL_STEER);
+            int s = local_pad && motion.steer ? motion.steer : ctl_by_ped(c->driver, CTL_STEER);
             if (s < 0) c->turret = (int16_t)((c->turret + 0x20) & 0x3ff);
-            else if ((int8_t)ctl_by_ped(c->driver, CTL_STEER) > 0) c->turret = (int16_t)((c->turret - 0x20) & 0x3ff);
+            else if (s > 0) c->turret = (int16_t)((c->turret - 0x20) & 0x3ff);
         }
         turret->spr.angle = (int16_t)((c->spr.angle + c->turret) & 0x3ff);
         if (drv->firing != 0) {
@@ -622,8 +625,10 @@ void car_apply_player_controls(Car *c)
     }
     if ((!tank || ctl_by_ped(c->driver, CTL_SPECIAL) == 0) && c->falling == 0) {
         double turn = (double)carinfo_s16(c->info, 0x98) * 0.017453292519944444;
-        if ((int8_t)ctl_by_ped(c->driver, CTL_STEER) < 0) c->steer = (float)((double)c->steer - turn);
-        else if ((int8_t)ctl_by_ped(c->driver, CTL_STEER) > 0) c->steer = (float)(turn + c->steer);
+        float steer = local_pad ? motion.steer / 1000.0f : 0;
+        int digital = ctl_by_ped(c->driver, CTL_STEER);
+        if (steer == 0) steer = (digital > 0) - (digital < 0);
+        if (steer != 0) c->steer = (float)((double)c->steer + turn * steer);
     }
 }
 

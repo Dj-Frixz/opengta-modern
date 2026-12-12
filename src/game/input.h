@@ -47,6 +47,7 @@ void input_action_released(int action, uint32_t *w);   /* Input_ActionReleased 0
 void input_reset_state(void);
 
 /* ---- the key event queue (MGL's event queue in the original) ---- */
+void input_weapon_scroll(int direction);    /* one pending wheel step; zero clears it */
 void input_flush_keys(void);                 /* Input_FlushKeys 0x414a70 */
 int input_get_key(void);                     /* Input_GetKey 0x414a80: next event code, 0 if none */
 void input_post_key(int code);               /* queue an event (original code, +0x80 released) */
@@ -54,3 +55,4 @@ void input_post_key(int code);               /* queue an event (original code, +
    the changes since the last call become press / release events. The app calls it before each
    game_run_step. */
 void input_feed_held(const uint8_t held[KEY_COUNT]);
+void input_clear_host_held(void);

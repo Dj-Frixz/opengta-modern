@@ -658,6 +658,10 @@ static void load_commands(void)
 void mission_load(void)
 {
     Mission *m = M;
+    /* Preserve the section and parser, but discard the previous run's script
+       state so reloading a checkpoint starts with the same state as launch. */
+    const size_t state_offset = offsetof(Mission, traffic_cars);
+    memset((unsigned char *)m + state_offset, 0, sizeof *m - state_offset);
     mission_init_city_tables();
     for (int i = 0; i < 6; i++) {
         int v = ini_read_int();

@@ -27,8 +27,18 @@ enum { QUEUE = 256 };
 static uint16_t queue[QUEUE];
 static int q_head, q_tail;
 static uint8_t host_held[KEY_COUNT];
+void input_clear_host_held(void) { memset(host_held, 0, sizeof host_held); }
 
-void input_flush_keys(void) { q_head = q_tail = 0; }      /* Input_FlushKeys 0x414a70: Event_Flush */
+static int wheel_steps;
+
+void input_weapon_scroll(int direction)
+{
+    if (!direction) wheel_steps = 0;
+    else if (direction > 0 && wheel_steps < 8) wheel_steps++;
+    else if (direction < 0 && wheel_steps > -8) wheel_steps--;
+}
+
+void input_flush_keys(void) { q_head = q_tail = wheel_steps = 0; }      /* Input_FlushKeys 0x414a70: Event_Flush */
 void input_post_key(int code)
 {
     int n = (q_tail + 1) % QUEUE;
@@ -191,6 +201,12 @@ uint32_t input_read_controls(void)
             if (w & 0x40) break;
         }
         /* (joystick: Joy_Poll and the bound buttons / axes, Input_ActionAnalog 0x4335a0; not ported) */
+        /* A wheel step is a one-shot action, independent of held weapon
+           buttons. Include it in both native replays and checkpoints. */
+        if (wheel_steps && !(w & 0x60110)) {
+            w |= wheel_steps > 0 ? 0x40010 : 0x20100;
+            wheel_steps += wheel_steps > 0 ? -1 : 1;
+        }
         uint32_t rec = w;
         if (rec != 0) {
             if ((rec & 0x40) && replay_is_passthrough_key((int)(rec >> 23))) rec &= 0x7fffbf;

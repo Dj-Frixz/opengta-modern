@@ -1,3 +1,4 @@
+#include "analog.h"
 /* The ped table, level start, the per-frame update loop and the small accessors of the ped module
    (see ped.h and docs/peds.md). */
 #include "ped_internal.h"
@@ -468,6 +469,10 @@ static void update_player_controls(Ped *p)
             int16_t v = player_get_ped_field198(p->id);
             player_set_ped_field198(p->id, v);
             p->turn = p->u7c == 0x12 ? (int16_t)(v / 2) : v;
+            if (n == g_player_local && p->u7c != 0x12 && motion.heading >= 0) {
+                p->spr.angle = motion.heading;
+                p->turn = 0;
+            }
         }
     }
     if (p->player_ctl == 1) {
@@ -539,8 +544,13 @@ void ped_update_all(void)
         if (p->anim == 1 && p->speed == 0) p->anim = 0x88;
         if (p->firing == 1 && p->anim != 0x2b && p->state != 0x17 && p->state != 5 && p->state != 0xc &&
             p->state != 10 && p->attach_kind < 1 && p->u7c != 0x12 && p->u7c != 0x13 && p->u7c != 0x11 &&
-            p->state != 9 && p->state != 7 && p->state != 0x15)
+            p->state != 9 && p->state != 7 && p->state != 0x15) {
+            int16_t previous_heading = p->spr.angle;
+            bool mouse = p->id == g_players[g_player_local].ped && motion.aim >= 0;
+            if (mouse) p->spr.angle = motion.aim;
             ped_fire_weapon(p);
+            if (mouse && p->speed != 0) p->spr.angle = previous_heading;
+        }
         if (p->anim == 0x88 && p->player_ctl != 1 && p->objective != 8 && ++p->idle_count > 0x10) {
             p->idle_count = 0;
             p->anim = 1;

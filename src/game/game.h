@@ -93,6 +93,10 @@ typedef struct {
 } GameState;
 
 extern GameState g_game;
+extern void (*game_control_hook)(uint32_t *word);
+extern void (*game_after_frame_hook)(void);
+extern bool (*game_skip_render_hook)(void);
+extern void (*game_mission_passed_hook)(void);
 extern int g_session_players;               /* 0x74f838 players in the session (Net_InitPlayers 0x44b8b0) */
 extern bool g_cheat_ammo_key;               /* 0x503198 frontend cheat: keypad * gives ammo */
 

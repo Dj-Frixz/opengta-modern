@@ -8,12 +8,18 @@
    for its default mode (0x504cbc, the first 640 x 480) among the 15- and 16-bit modes only and is
    fatal (-0x128, line 0x1d9) without one: the port, having a 32-bit mode only, takes it as the
    default instead. */
-static const GfxMode mode_640 = { 0, 640, 480, 32, NULL };
+static GfxMode mode_640 = { 0, 640, 480, 32, NULL };
 static GfxModeEntry modes[1];               /* 0x504cd0 */
 static int32_t per_depth[3];                /* 0x503204 modes per column */
 static uint8_t per_column[3];               /* 0x503210 (bytes, Gfx_GetModeLists) */
 static uint8_t mode_index;                  /* 0x503224 */
 static int default_mode = -1;               /* 0x504cbc */
+
+void gfx_set_game_width(int width)
+{
+    mode_640.w=width;
+    default_mode=-1;
+}
 
 static void init_drivers(void)
 {

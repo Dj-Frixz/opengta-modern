@@ -28,3 +28,5 @@ int gfx_get_mode_index(void);                /* Gfx_GetModeIndex 0x414d30 (0x503
 /* Gfx_SelectMode 0x414cc0: mode i of the list (Gfx_SetVideoMode: the HUD's view size, the local
    player's viewport), then HUD_LoadFonts with res 2 for modes wider than 400 pixels, else 1 */
 void gfx_select_mode(int i);
+
+void gfx_set_game_width(int width);

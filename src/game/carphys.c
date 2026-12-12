@@ -5,6 +5,7 @@
    precision), "F" one stored to a float. Every expression below keeps the original's operand order;
    (float) casts mark the stores. */
 #include "carphys.h"
+#include "analog.h"
 #include "car.h"
 #include "carcoll.h"
 #include "carinfo.h"
@@ -233,6 +234,10 @@ void carphys_set_impact(const Car *a, Car *b, float px, float py, float fx, floa
    player -1 then). */
 static int ctl_by_ped(int ped, int k)
 {
+    if (ped >= 0 && ped == g_players[g_player_local].ped) {
+        if (k == 4 && motion.drive) return motion.drive < 0 ? -1 : 1;
+        if (k == 3 && motion.steer) return motion.steer < 0 ? -7 : 7;
+    }
     for (int n = player_first(); n > -1; n = player_next(n))
         if (g_players[n].ped == (int16_t)ped) return g_players[n].ctl[k];
     return 0;

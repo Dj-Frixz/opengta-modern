@@ -30,6 +30,7 @@ void replay_begin(void)
 {
     input_flush_keys();
     input_reset_state();
+    input_clear_host_held();
     g_replay.frame = 0;
     g_replay.pos = 0;
     if (!g_replay.path[0]) replay_set_file_name("replay.rep");
