@@ -70,7 +70,8 @@ const char *iscab_component_group(const IsCab *c, int k, int i);
    files of every non-InstallShield file group (the ones whose name isn't "<...>": GTA has only
    "Program Executable Files"), at their install paths. hdr: "data1.cab" (GTA), "data1.hdr", or either
    under "Setup/". Files over 8 MB are streamed (iscab_stream_*), the rest expanded whole on their first
-   read. On failure the current mount stays as it was. */
+   read. Closed streams retain their compressed chunk indexes for later seeks. On failure the current
+   mount stays as it was. */
 bool vfs_mount_cab(const char *hdr);
 
 /* Makes the current mount the game folder: kept as it is if it has GTADATA/MISSION.INI (an installed

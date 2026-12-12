@@ -1,3 +1,4 @@
+#include "game/analog.h"
 /* gasm platform backend for opengta.wasm (gasm ABI 0, raw keyboard as of gasm 0.5.0). The only file that
    includes gasm.h. Exports: gasm_init (mount the data, app_init), gasm_frame (app_frame), gasm_exit.
 
@@ -27,17 +28,44 @@ _Static_assert(PAD_A == GASM_BTN_A && PAD_B == GASM_BTN_B && PAD_X == GASM_BTN_X
                PAD_LEFT == GASM_BTN_LEFT && PAD_RIGHT == GASM_BTN_RIGHT, "PAD_* must be the gasm button bits");
 
 static uint32_t pads[4];
+static int presented_w, presented_h;
+static bool xinput_bridge;
 
 void plat_log(const char *msg) { gasm_log(msg, (uint32_t)strlen(msg)); }
 uint32_t plat_pad(int player) { return player >= 0 && player < 4 ? pads[player] : 0; }
 bool plat_param(const char *name, char *dst, size_t cap) { return gasm_param_str(name, dst, (uint32_t)cap); }
 static double frame_hz = APP_FRAME_HZ;
+double plat_time_ms(void) { return gasm_time_ms(); }
 void plat_set_frame_rate(double hz)
 {
     frame_hz = hz;
     gasm_set_frame_rate(hz);
 }
-void plat_present(const uint32_t *rgba, int w, int h) { gasm_video_present(rgba, (uint32_t)w, (uint32_t)h, (uint32_t)w * 4); }
+void plat_present(const uint32_t *rgba, int w, int h)
+{
+    presented_w = w;
+    presented_h = h;
+    gasm_video_present(rgba, (uint32_t)w, (uint32_t)h, (uint32_t)w * 4);
+}
+
+static bool poll_mouse(void)
+{
+    uint32_t p[GASM_POINTER_BYTES/4];
+    mouse_input = (MouseInput){0};
+    if (!presented_w || !presented_h || gasm_pointer(p, sizeof p) != sizeof p) return false;
+    float x, y;
+    memcpy(&x, p + GASM_POINTER_OFF_FX/4, sizeof x);
+    memcpy(&y, p + GASM_POINTER_OFF_FY/4, sizeof y);
+    float wheel;
+    memcpy(&wheel, p + GASM_POINTER_OFF_WHEEL_Y/4, sizeof wheel);
+    mouse_input = (MouseInput){x/presented_w, y/presented_h,
+        x >= 0 && y >= 0 && x < presented_w && y < presented_h &&
+        (p[GASM_POINTER_OFF_FLAGS/4] & GASM_POINTER_INSIDE),
+        (p[GASM_POINTER_OFF_BUTTONS/4] & GASM_MOUSE_LEFT) != 0,
+        (p[GASM_POINTER_OFF_BUTTONS/4] & GASM_MOUSE_RIGHT) != 0, wheel};
+    return mouse_input.inside && (p[GASM_POINTER_OFF_DX/4] || p[GASM_POINTER_OFF_DY/4] ||
+           p[GASM_POINTER_OFF_PRESSED/4] || p[GASM_POINTER_OFF_WHEEL_Y/4]);
+}
 
 /* ---- raw keyboard (gasm 0.5) ---- */
 
@@ -91,6 +119,7 @@ bool plat_keys(uint8_t keys[KEY_COUNT])
     if (gasm_key_state(bits, sizeof bits) < 0) return false;
     for (int k = 0; k < 256; k++)
         if (scan_of[k] && (bits[k >> 3] & (1u << (k & 7)))) keys[scan_of[k]] = 1;
+    if (xinput_bridge) keys[0x44] = 0;
     return true;
 }
 
@@ -232,6 +261,7 @@ GASM_EXPORT("gasm_init") int32_t og_gasm_init(void)
     gasm_audio_config(APP_AUDIO_RATE, 2);
     gasm_input_mode(GASM_INPUT_KEYS_RAW);
     init_keys();
+    xinput_bridge = gasm_asset_size64("controller.state",16) == 12;
     hires_skin_reader = skin_read;
     if (!mount_game()) {
         plat_log("OpenGTA: game data not found. Pass the installed GTA folder (gasm-run opengta.wasm "
@@ -251,11 +281,36 @@ GASM_EXPORT("gasm_frame") void og_gasm_frame(void)
     static float audio_buf[2048 * 2];
     if (!running) return;
     for (uint32_t p = 0; p < 4; p++) pads[p] = gasm_input_pad(p);
+    if (xinput_bridge) {
+        uint8_t raw[12];
+        analog_pad = (AnalogPad){0};
+        if (gasm_asset_read_at64("controller.state",16,0,raw,sizeof raw) == sizeof raw &&
+            raw[2] == 0x49 && raw[3] == 0x58) {
+            pads[0] = (raw[0] | raw[1] << 8) & 0xfff;
+            analog_pad = (AnalogPad){(int16_t)(raw[4] | raw[5] << 8),
+                                     (int16_t)(raw[6] | raw[7] << 8),
+                                     raw[8], raw[9], raw[10], true};
+        }
+    }
     poll_key_events();
+    bool mouse_event = poll_mouse();
+    static uint32_t last_pad;
+    static bool last_analog_active;
+    bool moving = analog_walking() || analog_drive() != 0 || analog_steer() != 0;
+    bool controller = (pads[0] & ~last_pad) != 0 || (moving && !last_analog_active);
+    last_pad = pads[0];
+    last_analog_active = moving;
+    app_pointer_activity(mouse_event, controller, npresses > 0);
+    static bool pointer_hidden;
+    bool hide = app_hide_system_cursor();
+    if (hide != pointer_hidden) {
+        gasm_input_mode(GASM_INPUT_KEYS_RAW | (hide ? GASM_INPUT_POINTER_HIDDEN : 0));
+        pointer_hidden = hide;
+    }
     if (!app_frame()) {
         running = false;
         app_exit();
-        __wasi_proc_exit(0);
+        __wasi_proc_exit(app_exit_status());
     }
     audio_acc += APP_AUDIO_RATE / frame_hz;
     unsigned n = (unsigned)audio_acc;

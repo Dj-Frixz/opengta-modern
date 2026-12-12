@@ -42,6 +42,7 @@ bool vfs_list(const char *dir, VfsListFn fn, void *user);
 /* What is mounted, for messages ("game", "installer: data1.cab (InstallShield 5 cabinets, ...)", ...). */
 const char *vfs_describe(void);
 bool vfs_mounted(void);
+unsigned vfs_mount_id(void);                       /* changes when the game-data mount changes */
 void vfs_unmount(void);
 
 /* ---- backends ---- */

@@ -12,6 +12,10 @@ static VfsBackend mnt;
 static bool mounted;
 static char mnt_desc[512];
 
+static unsigned mount_id;
+
+unsigned vfs_mount_id(void) { return mounted ? mount_id : 0; }
+
 void vfs_unmount(void)
 {
     if (mounted && mnt.unmount) mnt.unmount(mnt.ctx);
@@ -25,6 +29,7 @@ void vfs_mount(const VfsBackend *b, const char *desc)
     vfs_unmount();
     mnt = *b;
     mounted = true;
+    if (++mount_id == 0) mount_id++;
     snprintf(mnt_desc, sizeof mnt_desc, "%s", desc ? desc : "");
 }
 

@@ -557,13 +557,22 @@ bool iscab_extract(IsCab *c, uint32_t i, uint8_t *dst)
 
 /* ---- streams ---- */
 
+typedef struct {
+    uint64_t (*offsets)[2];      /* {stored offset, expanded offset} */
+    uint32_t count, capacity;
+} ChunkIndex;
+
+enum { STREAM_READ_AHEAD = 128 << 10 };
+
 struct IsCabStream {
     IsCab *c;
     const IsCabFile *f;
     Piece pc[MAX_VOLUMES];
     int np;
-    uint64_t (*chunk)[2];        /* compressed: the chunks found so far, {stored offset, expanded offset} */
-    uint32_t nchunks, chunk_cap;
+    ChunkIndex index;            /* compressed chunk starts discovered so far */
+    uint8_t *ahead;
+    uint64_t ahead_at;
+    size_t ahead_len;
     uint8_t *in, *out;           /* the current chunk: stored, expanded */
     size_t in_cap, out_cap, out_len;
     uint64_t out_at;             /* expanded offset of out (out_len 0: nothing decoded yet) */
@@ -583,10 +592,10 @@ IsCabStream *iscab_stream_open(IsCab *c, uint32_t i)
     md5_init(&s->md5);
     bool ok = (s->np = pieces(c, i, s->pc)) > 0;
     if (ok && (s->f->flags & ISCAB_COMPRESSED)) {
-        s->chunk_cap = 64;
+        s->index.capacity = 64;
         s->out_cap = s->f->size < (64u << 10) ? (size_t)s->f->size : 64u << 10;
-        ok = (s->chunk = malloc(s->chunk_cap * sizeof *s->chunk)) && (s->out = malloc(s->out_cap ? s->out_cap : 1));
-        if (ok) s->chunk[0][0] = s->chunk[0][1] = 0, s->nchunks = 1;
+        ok = (s->index.offsets = malloc(s->index.capacity * sizeof *s->index.offsets)) && (s->out = malloc(s->out_cap ? s->out_cap : 1));
+        if (ok) s->index.offsets[0][0] = s->index.offsets[0][1] = 0, s->index.count = 1;
     }
     if (!ok) { iscab_stream_close(s); return NULL; }
     return s;
@@ -595,7 +604,8 @@ IsCabStream *iscab_stream_open(IsCab *c, uint32_t i)
 void iscab_stream_close(IsCabStream *s)
 {
     if (!s) return;
-    free(s->chunk);
+    free(s->index.offsets);
+    free(s->ahead);
     free(s->in);
     free(s->out);
     free(s);
@@ -605,6 +615,29 @@ static bool stream_stored(IsCabStream *s, uint64_t pos, uint8_t *dst, uint64_t n
 {
     if (!pieces_read(s->c, s->pc, s->np, pos, dst, n)) return false;
     if (s->f->flags & ISCAB_OBFUSCATED) deobfuscate(dst, n, pos);
+    return true;
+}
+
+/* Keep sequential compressed reads together. On hosts that open the asset
+   for each positional read, a separate call per header and chunk is costly. */
+static bool stream_read_compressed(IsCabStream *s, uint64_t pos, uint8_t *dst, size_t n)
+{
+    if (!n) return true;
+    if (pos > s->f->stored || n > s->f->stored - pos) return false;
+    uint64_t offset = pos - s->ahead_at;
+    if (pos < s->ahead_at || offset > s->ahead_len || n > s->ahead_len - offset) {
+        if (!s->ahead) s->ahead = malloc(STREAM_READ_AHEAD);
+        uint64_t remaining = s->f->stored - pos;
+        size_t len = remaining < STREAM_READ_AHEAD ? (size_t)remaining : STREAM_READ_AHEAD;
+        if (!s->ahead || n > len || !stream_stored(s, pos, s->ahead, len)) {
+            s->ahead_len = 0;
+            return stream_stored(s, pos, dst, n);
+        }
+        s->ahead_at = pos;
+        s->ahead_len = len;
+        offset = 0;
+    }
+    memcpy(dst, s->ahead + offset, n);
     return true;
 }
 
@@ -626,9 +659,9 @@ static void stream_hash(IsCabStream *s, uint64_t at, const uint8_t *p, size_t n)
 static bool stream_chunk(IsCabStream *s, uint32_t k)
 {
     const IsCabFile *f = s->f;
-    uint64_t sp = s->chunk[k][0], ep = s->chunk[k][1];
+    uint64_t sp = s->index.offsets[k][0], ep = s->index.offsets[k][1];
     uint8_t lb[2];
-    if (f->stored - sp < 2 || !stream_stored(s, sp, lb, 2)) return false;
+    if (f->stored - sp < 2 || !stream_read_compressed(s, sp, lb, 2)) return false;
     size_t len = rd16(lb);
     if (len > f->stored - sp - 2) return false;
     if (len > s->in_cap) {
@@ -636,7 +669,7 @@ static bool stream_chunk(IsCabStream *s, uint32_t k)
         if (!p) return false;
         s->in = p, s->in_cap = 0x10000;
     }
-    if (!stream_stored(s, sp + 2, s->in, len)) return false;
+    if (!stream_read_compressed(s, sp + 2, s->in, len)) return false;
     uint64_t left = f->size - ep;
     long n;
     for (;;) {                                    /* a chunk's expanded size is only known by expanding it */
@@ -650,14 +683,14 @@ static bool stream_chunk(IsCabStream *s, uint32_t k)
     if (n < 0) return false;
     s->out_at = ep, s->out_len = (size_t)n;
     uint64_t next = sp + 2 + len;
-    if (k + 1 == s->nchunks && next < f->stored) {
-        if (s->nchunks == s->chunk_cap) {
-            void *p = realloc(s->chunk, 2 * s->chunk_cap * sizeof *s->chunk);
+    if (k + 1 == s->index.count && next < f->stored) {
+        if (s->index.count == s->index.capacity) {
+            void *p = realloc(s->index.offsets, 2 * s->index.capacity * sizeof *s->index.offsets);
             if (!p) return false;
-            s->chunk = p, s->chunk_cap *= 2;
+            s->index.offsets = p, s->index.capacity *= 2;
         }
-        s->chunk[s->nchunks][0] = next, s->chunk[s->nchunks][1] = ep + (uint64_t)n;
-        s->nchunks++;
+        s->index.offsets[s->index.count][0] = next, s->index.offsets[s->index.count][1] = ep + (uint64_t)n;
+        s->index.count++;
     }
     stream_hash(s, ep, s->out, (size_t)n);
     return true;
@@ -678,14 +711,14 @@ int64_t iscab_stream_read(IsCabStream *s, uint64_t off, void *dst, size_t len)
     for (size_t done = 0; done < len;) {
         uint64_t at = off + done;
         if (!s->out_len || at < s->out_at || at >= s->out_at + s->out_len) {
-            uint32_t lo = 0, hi = s->nchunks;     /* the last known chunk starting at or before at */
+            uint32_t lo = 0, hi = s->index.count;     /* the last known chunk starting at or before at */
             while (hi - lo > 1) {
                 uint32_t mid = lo + (hi - lo) / 2;
-                if (s->chunk[mid][1] <= at) lo = mid;
+                if (s->index.offsets[mid][1] <= at) lo = mid;
                 else hi = mid;
             }
             for (uint32_t k = lo;; k++) {
-                if (k >= s->nchunks || !stream_chunk(s, k)) return -1;
+                if (k >= s->index.count || !stream_chunk(s, k)) return -1;
                 if (at < s->out_at + s->out_len) break;
             }
         }
@@ -708,9 +741,14 @@ typedef struct { const char *name; size_t len; int parent, child, next; int64_t 
    cache, so they aren't expanded whole: each open handle gets its own IsCabStream, which expands one
    chunk at a time and remembers where the chunks start (a sequential read of 4 KB pieces expands every
    chunk once; a seek back restarts at the chunk holding the offset, not at the file's start). A stream
-   only touches its own handle and positional volume reads, so the audio thread can read one while the
-   main thread opens and reads other files. */
-typedef struct { uint8_t *data; int refs; uint32_t stamp; } Slot;
+   only touches its own handle and positional volume reads. Keep its learned offsets in the file
+   slot on close, so a radio station can resume from its saved playback position after reopening. */
+typedef struct {
+    uint8_t *data;
+    int refs;
+    uint32_t stamp;
+    ChunkIndex index;
+} Slot;
 typedef struct {
     IsCab *cab;
     VfsBackend under;            /* the mount the cabinets are read from (owned) */
@@ -805,7 +843,16 @@ static void *cab_open(void *ctx, const char *rel, uint64_t *size)
     fs->stats.opens++;
     if (*size > STREAM_BYTES) {                /* (a stream that can't open fails its reads) */
         h->streamed = true;
-        if ((h->stream = iscab_stream_open(fs->cab, h->file))) fs->stats.streams++;
+        h->stream = iscab_stream_open(fs->cab, h->file);
+        if (h->stream) {
+            fs->stats.streams++;
+            Slot *slot = &fs->slot[h->file];
+            if (slot->index.offsets) {
+                free(h->stream->index.offsets);
+                h->stream->index = slot->index;
+                slot->index = (ChunkIndex){0};
+            }
+        }
     }
     return h;                                  /* expanded on the first read: vfs_exists costs nothing */
 }
@@ -855,7 +902,16 @@ static void cab_close(void *ctx, void *file)
 {
     CabFs *fs = ctx;
     CabHandle *h = file;
-    iscab_stream_close(h->stream);
+    if (h->stream) {
+        ChunkIndex *saved = &fs->slot[h->file].index;
+        ChunkIndex *learned = &h->stream->index;
+        if (!h->stream->bad && learned->count > saved->count && learned->count > 1) {
+            free(saved->offsets);
+            *saved = *learned;
+            *learned = (ChunkIndex){0};
+        }
+        iscab_stream_close(h->stream);
+    }
     if (h->held && !--fs->slot[h->file].refs) {
         fs->idle_bytes += iscab_file(fs->cab, h->file)->size;
         evict(fs);
@@ -880,7 +936,10 @@ static bool cab_list(void *ctx, const char *dir, VfsListFn fn, void *user)
 static void cab_free(CabFs *fs, bool keep_under)
 {
     if (active == fs) active = NULL;
-    for (uint32_t i = 0; fs->slot && i < iscab_file_count(fs->cab); i++) free(fs->slot[i].data);
+    for (uint32_t i = 0; fs->slot && i < iscab_file_count(fs->cab); i++) {
+        free(fs->slot[i].data);
+        free(fs->slot[i].index.offsets);
+    }
     free(fs->slot);
     free(fs->node);
     iscab_close(fs->cab);

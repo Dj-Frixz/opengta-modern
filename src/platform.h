@@ -16,6 +16,9 @@ enum {
    0x100 added for extended keys (bit 24): Enter 0x1c, keypad Enter 0x11c, Up 0x148, Left 0x14b. */
 enum { KEY_COUNT = 0x200 };
 
+typedef struct { float x, y; bool inside, left, right; float wheel; } MouseInput;
+extern MouseInput mouse_input;  /* position normalized to the presented frame */
+
 void plat_log(const char *msg);
 uint32_t plat_pad(int player);          /* stable within a frame */
 /* Held keys: keys[code] = 1. False if the runner has no keyboard. */
@@ -27,6 +30,7 @@ bool plat_param(const char *name, char *dst, size_t cap);
 /* Calls per second of app_frame from now on (the frontend runs at 1000/35 Hz, the game at 70 Hz: one
    tick of the original's 70 Hz sound timer per call). The audio per frame follows. */
 void plat_set_frame_rate(double hz);
+double plat_time_ms(void);              /* monotonic; may be held fixed during a headless frame */
 /* One frame of RGBA8 pixels (stride = w * 4). */
 void plat_present(const uint32_t *rgba, int w, int h);
 /* Persistent user files (saves, settings). */
