@@ -1,0 +1,39 @@
+Open the city map with M or Xbox View. Close it with M, View or Esc.
+The map pauses the mission.
+
+Press H or Xbox X to open Map options and the legend. You can also click
+Map options at the top right. Choose a mode in the panel or press 1, 2 or 3.
+  1 Paper map shows the city without guidance.
+  2 Player view adds your position.
+  3 Navigator shows the mission route in purple and the pin route in amber.
+
+Keyboard and mouse
+  Drag with the hand cursor or use the arrows to pan. Scroll or press
+  Minus / Equals to zoom. Hover over an option to highlight it.
+  Left click or Enter sets or clears a routing pin.
+  Right click or G adds or removes a place marker.
+  C centres on the player. M closes the map.
+
+Xbox controller
+  Pan with the left stick or D-pad. Tilt the stick farther to pan faster.
+  LB/RB zoom. B sets or clears a routing pin, and Y toggles a place marker.
+  A centres on the player. View closes the map.
+
+The footer follows the most recently used input device. Place markers stay
+with the current level when you save and quit or restore a checkpoint. They
+clear when you finish or leave the level or when you start a new level.
+
+Both routes can be visible at the same time. Where they share a road, they
+run alongside each other. A pin clears when you get within two blocks.
+The HUD minimap shows nearby routes, place markers and paint shops in the
+bottom left and moves above subtitles. Look for green spray cans on both maps.
+Road routes use the mapped street network, including ramps, covered roads
+and short paved connections. Blue-gray marks covered streets on the map,
+and both route colors lighten when they pass underneath.
+The Navigator can suggest travel against traffic on one-way streets.
+Pins reset when you start or restore a chapter.
+
+Keyboard scan-code overrides via --param key_left=..., key_right,
+key_accelerate, key_brake, key_action, key_fire, key_enter, key_horn,
+key_next, key_previous select Custom. Pause > Settings > Controls can remap keys
+without a launch parameter.
